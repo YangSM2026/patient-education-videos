@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TAVI 换瓣前后 · 原片下载</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6ef;color:#183839;font-family:system-ui,"PingFang SC","Microsoft Yahei",sans-serif;line-height:1.75}main{max-width:760px;margin:auto;padding:36px 22px}h1{font-size:clamp(24px,6vw,40px);margin:5px 0}p{margin:8px 0 20px}small{color:#34736b}section{padding:19px 0;border-top:1px solid #c5d4ce;display:flex;align-items:center;flex-wrap:wrap;gap:12px}h2{font-size:18px;flex:1 1 228px;margin:0}button,a{font:inherit;text-decoration:none;cursor:pointer;padding:8px 15px;border-radius:6px;border:0;color:white;background:#0a6458}button:disabled{opacity:.5;cursor:progress}a{background:#183839}section p{flex-basis:100%;font-size:15px;margin:0}video{display:block;width:100%;background:#103838;border-radius:8px;margin:18px 0}video[hidden],a[hidden]{display:none}summary{cursor:pointer;font-weight:650}details{margin:22px 0 50px}footer{font-size:14px;color:#476160}input{font-size:inherit;max-width:100%}
+</style>
+<main><small>心脏瓣膜病科普　／　普通话男声</small>
+<h1>TAVI 换瓣前后</h1>
+<p>选择一部视频。浏览器将从 GitHub 读取分段，核对原片的 SHA-256 校验值，核对无误后即可播放或保存。全程版包含另外两篇。</p>
+<video controls playsinline hidden></video><div id="list"></div>
+<details><summary>已经下载了分段，或希望离线使用？</summary><p>点下方按钮，选中 originals 目录中需要合并的全部分段。文件只在本机读取。关闭页面后，本次合并的临时文件会自动释放，请及时保存。</p>
+<input type="file" multiple id="local"></details>
+<footer>虚构教学病例。个体治疗请遵循主管心脏团队的医嘱。</footer></main>
+<script>
+const videos=[
+  {
+    "id": "full",
+    "file": "tavi-full.mp4",
+    "size": 41774684,
+    "sha256": "64ebea3f033bf177a4b224255bc74f9e2abbb588c0563c3d3ee976e6e38db467",
+    "parts": [
+      "originals/tavi-full.mp4.part01",
+      "originals/tavi-full.mp4.part02",
+      "originals/tavi-full.mp4.part03",
+      "originals/tavi-full.mp4.part04"
+    ]
+  },
+  {
+    "id": "patient",
+    "file": "tavi-patient.mp4",
+    "size": 27293854,
+    "sha256": "841c78144bad7808a8dd63ed59cca00fe7c1b8bcba0be1b5e41c7f0066f9ca90",
+    "parts": [
+      "originals/tavi-patient.mp4.part01",
+      "originals/tavi-patient.mp4.part02",
+      "originals/tavi-patient.mp4.part03"
+    ]
+  },
+  {
+    "id": "resident",
+    "file": "tavi-resident.mp4",
+    "size": 14467573,
+    "sha256": "320ab665cffd73af4686217503cd4ab03105f470dd575ee3bb135adf56f0f66e",
+    "parts": [
+      "originals/tavi-resident.mp4.part01",
+      "originals/tavi-resident.mp4.part02"
+    ]
+  }
+], titles=['术前术后全程指南','患者与家属篇','心内科住院医师篇'],times=['27:45','16:49','10:55'];
+const base='https://raw.githubusercontent.com/YangSM2026/patient-education-videos/main/TAVI/';
+const player=document.querySelector('video');
+const list=document.getElementById('list');
+const rows=videos.map((spec,i)=>{
+  const s=document.createElement('section');s.innerHTML='<h2></h2><small></small><button type="button">获取原片</button><a hidden>保存 MP4</a><p role="status"></p>';
+  s.querySelector('h2').textContent=titles[i];
+  s.querySelector('small').textContent=times[i]+' · '+(spec.size/1000000).toFixed(1)+' MB';
+  const btn=s.querySelector('button'),status=s.querySelector('p'),link=s.querySelector('a');list.append(s);
+  let url;
+  async function build(files){
+    if(url){player.src=url;player.hidden=false;return}
+    btn.disabled=true;
+    try{
+      const pieces=[];
+      for(const [idx,path] of spec.parts.entries()){
+        status.textContent='读取分段 '+(idx+1)+' / '+spec.parts.length;
+        if(files){const p=files.get(path.split('/').pop());if(!p) throw Error('缺少 '+path);pieces.push(p)}
+        else {const r=await fetch(base+path,{credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('读取失败，请检查网络或使用本地分段。');pieces.push(await r.blob())}
+      }
+      const blob=new Blob(pieces,{type:'video/mp4'});
+      if(blob.size!==spec.size)throw Error('文件大小不符，请重新下载分段。');
+      status.textContent='正在校验原片…';
+      const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+      const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+      if(hex!==spec.sha256)throw Error('文件校验失败，请重新下载分段。');
+      url=URL.createObjectURL(blob);link.href=url;link.download=spec.file;link.hidden=false;
+      player.src=url;player.hidden=false;btn.textContent='切换到此片';status.textContent='已通过 SHA-256 校验，可播放或保存原片。';
+    }catch(e){status.textContent='未能合并。'+e.message+' 可在下方选择本地分段。';}finally{btn.disabled=false}
+  }
+  btn.onclick=()=>build(null);
+  return build;
+});
+document.querySelector('input').onchange=async e=>{const files=new Map([...e.target.files].map(p=>[p.name,p]));for(const [i,v] of videos.entries())if(v.parts.some(p=>files.has(p.split('/').pop())))await rows[i](files)};
+</script></html>
